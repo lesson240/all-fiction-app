@@ -38,6 +38,8 @@
         <!-- TikTok 으로 공유 -->
         <package android:name="com.zhiliaoapp.musically" />
         <package android:name="com.ss.android.ugc.trill" />
+        <!-- FLO 음악 앱 소리만 녹음 (보이스 수집) -->
+        <package android:name="skplanet.musicmate" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

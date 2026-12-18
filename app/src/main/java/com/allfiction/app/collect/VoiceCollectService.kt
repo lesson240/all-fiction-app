@@ -74,6 +74,17 @@ class VoiceCollectService : Service() {
         const val ACTION_STOP = "com.allfiction.app.collect.STOP"
         private const val EXTRA_RESULT_CODE = "resultCode"
         private const val EXTRA_RESULT_DATA = "resultData"
+        private const val EXTRA_SOURCE = "sourcePackage"
+
+        /** FLO (드림어스컴퍼니) 음악 앱 */
+        const val FLO_PACKAGE = "skplanet.musicmate"
+
+        /** 파일 이름에 붙는 출처 표시 (웹앱이 이걸 보고 ‘폰 · FLO’ 처럼 보여 줘요) */
+        fun sourceTag(pkg: String?): String = when (pkg) {
+            null -> ""
+            FLO_PACKAGE -> "flo_"
+            else -> "app_"
+        }
 
         private const val SAMPLE_RATE = 48_000
         private const val CHANNELS = 2
@@ -88,11 +99,13 @@ class VoiceCollectService : Service() {
         private const val MAX_SESSION_SEC = 60 * 60              // 최대 1시간
         private const val MIN_SEGMENT_SEC = 5
 
-        fun startIntent(context: Context, resultCode: Int, data: Intent): Intent =
+        /** [sourcePackage] 를 주면 그 앱이 내는 소리만 녹음해요 (게임·알림·다른 앱 소리 제외). */
+        fun startIntent(context: Context, resultCode: Int, data: Intent, sourcePackage: String? = null): Intent =
             Intent(context, VoiceCollectService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_RESULT_CODE, resultCode)
                 .putExtra(EXTRA_RESULT_DATA, data)
+                .putExtra(EXTRA_SOURCE, sourcePackage)
 
         fun stopIntent(context: Context): Intent =
             Intent(context, VoiceCollectService::class.java).setAction(ACTION_STOP)
@@ -103,6 +116,7 @@ class VoiceCollectService : Service() {
     private var record: AudioRecord? = null
     private var thread: Thread? = null
     private val main = Handler(Looper.getMainLooper())
+    private var sourcePackage: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -133,11 +147,20 @@ class VoiceCollectService : Service() {
             override fun onStop() { if (running) main.post { stopCollecting("시스템이 화면 공유를 중단했어요.") } }
         }, main)
 
-        val config = AudioPlaybackCaptureConfiguration.Builder(mp)
-            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-            .addMatchingUsage(AudioAttributes.USAGE_GAME)
-            .build()
+        val source = intent.getStringExtra(EXTRA_SOURCE)
+        sourcePackage = source
+        val builder = AudioPlaybackCaptureConfiguration.Builder(mp)
+        if (source != null) {
+            // 그 앱의 소리만 (UID 로 거름). 설치 안 되어 있으면 멈춰요.
+            val uid = runCatching { packageManager.getApplicationInfo(source, 0).uid }.getOrNull()
+                ?: run { runCatching { mp.stop() }; return fail("${appLabel(source)} 앱이 설치되어 있지 않아요.") }
+            builder.addMatchingUid(uid)
+        } else {
+            builder.addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+        }
+        val config = builder.build()
         val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = try {
             AudioRecord.Builder()
@@ -154,7 +177,9 @@ class VoiceCollectService : Service() {
         if (rec.state != AudioRecord.STATE_INITIALIZED) return fail("녹음 장치 초기화 실패")
         record = rec
         running = true
-        VoiceCollectBus.update { VoiceCollectSnapshot(running = true, lastMessage = "다른 앱에서 음악·영상을 틀어 주세요") }
+        val hint = if (source != null) "${appLabel(source)}에서 음악을 틀어 주세요. 그 앱 소리만 녹음해요." else "다른 앱에서 음악·영상을 틀어 주세요"
+        VoiceCollectBus.update { VoiceCollectSnapshot(running = true, lastMessage = hint) }
+        updateNotification(hint)
         rec.startRecording()
         thread = Thread({ loop(rec) }, "voice-collect").also { it.start() }
     }
@@ -178,7 +203,7 @@ class VoiceCollectService : Service() {
                 loudestDb = max(loudestDb, db)
                 if (db > GATE_DB) hangover = HANGOVER_CHUNKS else if (hangover > 0) hangover--
                 if (hangover > 0) {
-                    val w = writer ?: SegmentWriter(File(dir, "voice_${stamp()}.m4a")).also { writer = it }
+                    val w = writer ?: SegmentWriter(File(dir, "voice_${sourceTag(sourcePackage)}${stamp()}.m4a")).also { writer = it }
                     w.write(pcm, n)
                     savedChunks++
                     if (w.seconds >= SEGMENT_SEC) {
@@ -189,7 +214,9 @@ class VoiceCollectService : Service() {
                 // 20초 동안 완전 무음 → 녹음 차단 의심
                 if (!warned && chunks == 200 && loudestDb < SILENCE_DB) {
                     warned = true
-                    val msg = "소리가 전혀 안 잡혀요. 재생 중인 앱이 녹음을 막아 두었을 수 있어요. 다른 앱으로 틀거나 '파일 가져오기'를 써 주세요."
+                    val who = sourcePackage?.let { appLabel(it) } ?: "재생 중인 앱"
+                    val msg = "20초 동안 소리가 전혀 안 잡혀요. 음악이 재생 중이라면 ${who}이(가) 녹음을 막아 둔 거예요(저작권 보호). " +
+                        "이 경우 폰에서는 녹음할 방법이 없어요. 갖고 있는 음원 파일을 ‘파일 가져오기’로 넣어 주세요."
                     VoiceCollectBus.update { it.copy(warning = msg) }
                     main.post { updateNotification("소리가 안 잡혀요 – 녹음을 막은 앱일 수 있어요") }
                 }
@@ -242,6 +269,11 @@ class VoiceCollectService : Service() {
         for (i in 0 until n) { val v = pcm[i] / 32768.0; sum += v * v }
         val rms = sqrt(sum / max(1, n))
         return if (rms <= 1e-9) -120f else (20 * log10(rms)).toFloat()
+    }
+
+    private fun appLabel(pkg: String): String = when (pkg) {
+        FLO_PACKAGE -> "FLO"
+        else -> runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
     }
 
     private fun stamp() = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
