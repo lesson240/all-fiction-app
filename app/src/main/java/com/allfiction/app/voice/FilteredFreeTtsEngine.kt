@@ -47,13 +47,26 @@ open class FilteredFreeTtsEngine(context: Context) : VoiceProfileEngine {
         val c = config.normalized()
         val profile = VoiceProfiles.byId(c.voiceProfileId)
         val (pitchAdj, speedAdj) = emotionAdjust(emotion)
+        // 음색을 입힐 땐 TTS 높이를 음색 주인의 목소리 높이에 맞춤 (안 맞추면 남녀가 섞인 듯 어색해요)
+        val basePitch = timbreTargetF0()?.let { f0 ->
+            val probe = synthesizeRaw(script, pitch = 1f, speed = 1f)
+            withContext(Dispatchers.Default) { ProsodyAnalyzer.analyze(probe) }?.let { pitchRatioTo(f0, it.medianF0) }
+        } ?: profile.basePitch
         val raw = synthesizeRaw(
             script,
-            pitch = profile.basePitch * c.voicePitch * pitchAdj,
+            pitch = basePitch * c.voicePitch * pitchAdj,
             speed = profile.baseSpeed * c.voiceSpeed * speedAdj,
         )
         return postProcess(raw, c.radioFilterMix)
     }
+
+    /** 음색이 켜져 있고 원래 목소리 높이를 알면 그 높이(Hz), 아니면 null */
+    protected fun timbreTargetF0(): Float? =
+        if (useTimbre && Timbre.isActive(appContext)) Timbre.loadProfile(appContext)?.medianF0 else null
+
+    /** TTS 높이(probeF0)를 target 으로 옮기는 피치 배율 */
+    protected fun pitchRatioTo(target: Float, probeF0: Float): Float? =
+        if (probeF0 > 0) (target / probeF0).coerceIn(0.6f, 1.7f) else null
 
     /** 감정별 미세 보정 (피치 배율, 속도 배율) */
     protected fun emotionAdjust(e: EmotionTone): Pair<Float, Float> = when (e) {

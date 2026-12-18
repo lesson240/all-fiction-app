@@ -38,12 +38,18 @@ class LearnedStyleVoiceEngine(context: Context) : FilteredFreeTtsEngine(context)
         // 1차: 기본값으로 읽혀서 TTS 목소리의 특징을 잰다
         val probe = synthesizeRaw(script, pitch = 1f, speed = 1f)
         val probeStats = withContext(Dispatchers.Default) { ProsodyAnalyzer.analyze(probe) }
-        val pitchRatio = if (probeStats != null && probeStats.medianF0 > 0) (target.medianF0 / probeStats.medianF0) else 1f
+        // 음색을 입히면 높이는 음색 주인 기준 (억양 폭·빠르기는 학습한 대로)
+        val timbreF0 = timbreTargetF0()
+        val pitchRatio = when {
+            timbreF0 != null && probeStats != null -> pitchRatioTo(timbreF0, probeStats.medianF0) ?: 1f
+            probeStats != null && probeStats.medianF0 > 0 -> (target.medianF0 / probeStats.medianF0).coerceIn(0.7f, 1.4f)
+            else -> 1f
+        }
         val rateRatio = if (probeStats != null && probeStats.syllablesPerSec > 0) (target.syllablesPerSec / probeStats.syllablesPerSec) else 1f
         // 2차: 억양에 맞춘 피치·속도 + 사용자 보정 + 감정 보정
         val pcm = synthesizeRaw(
             script,
-            pitch = (pitchRatio.coerceIn(0.7f, 1.4f) * c.voicePitch * pitchAdj),
+            pitch = (pitchRatio * c.voicePitch * pitchAdj),
             speed = (rateRatio.coerceIn(0.75f, 1.35f) * c.voiceSpeed * speedAdj),
         )
         return postProcess(pcm, c.radioFilterMix)
