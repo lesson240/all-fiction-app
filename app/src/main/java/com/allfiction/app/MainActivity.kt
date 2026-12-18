@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity(), ControlActions {
         enableEdgeToEdge()
         refresh()
         com.allfiction.app.voice.Timbre.refresh(this)
+        handleUpdateResult(intent)
         handleDeepLink(intent)
         setContent {
             AllFictionTheme {
@@ -225,10 +226,19 @@ class MainActivity : ComponentActivity(), ControlActions {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        handleUpdateResult(intent)
         handleDeepLink(intent)
     }
 
-    /** TikTok 로그인 후 웹앱 콜백 페이지가 allfiction://tiktok?code=… 로 앱을 다시 엽니다 */
+    /** 앱 안 업데이트: 설치 세션 결과 (확인 창 띄우기 / 완료·실패 표시) */
+    private fun handleUpdateResult(intent: Intent?) {
+        if (intent?.action != com.allfiction.app.update.AppUpdater.ACTION_INSTALL_RESULT) return
+        intent.action = null
+        updater.handleResultIntent(this, intent)
+    }
+
+        /** TikTok 로그인 후 웹앱 콜백 페이지가 allfiction://tiktok?code=… 로 앱을 다시 엽니다 */
     private fun handleDeepLink(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme != "allfiction" || uri.host != "tiktok") return

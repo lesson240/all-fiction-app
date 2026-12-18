@@ -17,7 +17,7 @@ android {
         applicationId = "com.allfiction.app"
         minSdk = 34          // Android 14 이상
         targetSdk = 37       // Android 17
-        versionName = "0.8.1"
+        versionName = "0.8.2"
         // 버전 이름에서 자동 계산 (0.6.0 → 600). 덮어 설치하려면 항상 커져야 해요
         versionCode = versionName!!.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
         // GitHub Actions 가 빌드하면 저장소 이름(예: myid/all-fiction-app)이 들어가서 앱이 새 버전을 확인해요
