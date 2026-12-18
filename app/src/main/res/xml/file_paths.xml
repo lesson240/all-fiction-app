@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 렌더 완성본만 공유 -->
+    <files-path name="rendered" path="clips/rendered/" />
+</paths>

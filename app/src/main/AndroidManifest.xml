@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- ② 내부 오디오 캡처 (AudioPlaybackCapture 도 RECORD_AUDIO 권한이 필요) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- ① 화면 캡처: Android 14+ 는 mediaProjection 타입 포그라운드 서비스가 필수 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- 게임 후 일괄 렌더·업로드 (WorkManager 포그라운드 작업) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+
+    <!-- ③ 알림 (Android 13+ 런타임 권한) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- ④ 배터리 최적화 제외 요청 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- (보조) 와일드 리프트 포그라운드 감지: 사용 정보 접근 (설정 화면에서 사용자가 직접 허용) -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 앱 안에서 새 버전 설치 (GitHub Releases) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Android 11+ 패키지 가시성: 와일드 리프트 설치 여부·UID·실행 인텐트 조회 -->
+    <queries>
+        <package android:name="com.riotgames.league.wildrift" />
+        <!-- TikTok 으로 공유 -->
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.ss.android.ugc.trill" />
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".AllFictionApp"
+        android:label="@string/app_name"
+        android:allowBackup="false"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- TikTok 로그인 후 웹앱 콜백 페이지가 allfiction://tiktok?code=… 로 돌아옴 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="allfiction" android:host="tiktok" />
+            </intent-filter>
+        </activity>
+
+        <!-- 완성본을 TikTok 등 다른 앱으로 공유 -->
+        <meta-data android:name="allfiction.updateRepo" android:value="${updateRepo}" />
+        <receiver android:name=".update.UpdateInstallReceiver" android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- 링 버퍼 캡처 서비스 (MediaProjection 동의 직후에만 시작) -->
+        <service
+            android:name=".capture.RingBufferCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- 목소리 수집 모드: 다른 앱 소리만 녹음 (영상 없음) -->
+        <service
+            android:name=".collect.VoiceCollectService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- WorkManager 포그라운드 작업(렌더·업로드)의 서비스 타입 지정 -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync|mediaProcessing"
+            tools:node="merge" />
+    </application>
+</manifest>
