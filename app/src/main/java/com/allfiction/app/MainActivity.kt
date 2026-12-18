@@ -260,6 +260,7 @@ class MainActivity : ComponentActivity(), ControlActions {
                     android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
             )
             .build()
+        try {
         prompt.authenticate(android.os.CancellationSignal(), mainExecutor, object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
                 locked.value = false
@@ -275,6 +276,13 @@ class MainActivity : ComponentActivity(), ControlActions {
                 }
             }
         })
+        } catch (e: Exception) {
+            // 잠금 확인 창을 못 띄우면 앱이 꺼지지 않도록 잠금을 풀고 기록만 남김
+            com.allfiction.app.crash.CrashReporter.record(this, e, "앱 잠금 확인", fatal = false)
+            locked.value = false
+            unlockedOnce = true
+            toast("앱 잠금 확인 창을 열 수 없어 잠금 없이 열었어요.")
+        }
     }
 
     override fun onResume() {
