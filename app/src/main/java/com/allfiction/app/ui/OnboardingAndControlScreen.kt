@@ -3,6 +3,7 @@
 package com.allfiction.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -662,16 +663,69 @@ private fun androidx.compose.foundation.lazy.LazyListScope.integrationTab(
                     "드라이브는 이 앱이 만든 ‘ALL Fiction’ 폴더만 볼 수 있어요. 0.3.x 에서 연결했다면 드라이브 권한을 위해 한 번 해제 후 다시 연결해 주세요.",
                 color = Muted, fontSize = 12.sp,
             )
-            SettingField("클라이언트 ID", s.youtubeClientId) { v -> onSettingsChange { it.copy(youtubeClientId = v.trim()) } }
-            SettingField("클라이언트 보안 비밀", s.youtubeClientSecret, secret = true) { v -> onSettingsChange { it.copy(youtubeClientSecret = v.trim()) } }
+            // 입력한 값은 ‘저장’을 눌러야 적용돼요
+            var draftId by rememberSaveable(s.youtubeClientId) { androidx.compose.runtime.mutableStateOf(s.youtubeClientId) }
+            var draftSecret by rememberSaveable(s.youtubeClientSecret) { androidx.compose.runtime.mutableStateOf(s.youtubeClientSecret) }
+            val dirty = draftId.trim() != s.youtubeClientId || draftSecret.trim() != s.youtubeClientSecret
+            val saveCtx = androidx.compose.ui.platform.LocalContext.current
+            SettingField("클라이언트 ID", draftId) { draftId = it }
+            SettingField("클라이언트 보안 비밀", draftSecret, secret = true) { draftSecret = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = {
+                        val id = draftId.trim()
+                        val secret = draftSecret.trim()
+                        onSettingsChange { it.copy(youtubeClientId = id, youtubeClientSecret = secret) }
+                        android.widget.Toast.makeText(saveCtx, "저장했어요", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    enabled = dirty,
+                ) { Text("저장") }
+                Text(
+                    when {
+                        dirty -> "저장하지 않은 변경이 있어요"
+                        s.youtubeClientId.isNotBlank() && s.youtubeClientSecret.isNotBlank() -> "● 저장됨"
+                        else -> "ID와 보안 비밀을 넣고 저장해 주세요"
+                    },
+                    color = if (dirty) Magenta else Muted, fontSize = 12.sp,
+                )
+            }
             if (i.userCode != null) {
-                Text("PC나 휴대폰 브라우저에서 아래 주소를 열고 코드를 입력하세요.", fontSize = 13.sp)
-                Text(i.verificationUrl ?: "https://www.google.com/device", color = Cyan, fontSize = 14.sp)
-                Text(i.userCode, color = Magenta, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val url = i.verificationUrl ?: "https://www.google.com/device"
+                val code = i.userCode
+                fun copyCode() {
+                    ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("YouTube 연결 코드", code))
+                }
+                Text("아래 주소를 눌러 브라우저를 열고, 코드를 붙여 넣으세요. (주소를 누르면 코드도 같이 복사돼요)", fontSize = 13.sp)
+                Text(
+                    url, color = Cyan, fontSize = 16.sp,
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                    modifier = Modifier.clickable {
+                        copyCode()
+                        android.widget.Toast.makeText(ctx, "코드를 복사했어요. 브라우저에서 붙여 넣으세요.", android.widget.Toast.LENGTH_SHORT).show()
+                        runCatching {
+                            ctx.startActivity(
+                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }.onFailure {
+                            android.widget.Toast.makeText(ctx, "브라우저를 열 수 없어요. 주소를 직접 열어 주세요.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }.padding(vertical = 4.dp),
+                )
+                Text(
+                    code, color = Magenta, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.clickable {
+                        copyCode()
+                        android.widget.Toast.makeText(ctx, "코드를 복사했어요", android.widget.Toast.LENGTH_SHORT).show()
+                    }.padding(vertical = 4.dp),
+                )
+                Text("코드를 누르면 복사돼요", color = Muted, fontSize = 12.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!i.youtubeConnected) {
-                    Button(onClick = actions::connectYouTube, enabled = s.youtubeClientId.isNotBlank() && s.youtubeClientSecret.isNotBlank()) {
+                    Button(onClick = actions::connectYouTube, enabled = !dirty && s.youtubeClientId.isNotBlank() && s.youtubeClientSecret.isNotBlank()) {
                         Text("YouTube 연결")
                     }
                 } else {

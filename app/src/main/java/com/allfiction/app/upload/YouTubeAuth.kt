@@ -63,7 +63,9 @@ class YouTubeAuth(context: Context) {
         val deadline = System.currentTimeMillis() + code.expiresInSec * 1000L
         while (System.currentTimeMillis() < deadline) {
             delay(interval * 1000L)
-            val (status, o) = postFormRaw(
+            // 브라우저로 넘어간 사이 잠깐 인터넷이 끊겨도(주소를 못 찾음 등) 실패로 끝내지 않고 다시 시도
+            val (status, o) = try {
+                postFormRaw(
                 TOKEN_URL,
                 mapOf(
                     "client_id" to s.youtubeClientId,
@@ -71,7 +73,10 @@ class YouTubeAuth(context: Context) {
                     "device_code" to code.deviceCode,
                     "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
                 ),
-            )
+                )
+            } catch (e: java.io.IOException) {
+                continue
+            }
             if (status in 200..299) {
                 saveTokens(o)
                 return@withContext true
