@@ -215,13 +215,34 @@ class AppUpdater(private val context: Context) {
                 apk.inputStream().use { it.copyTo(o) }
                 session.fsync(o)
             }
-            val pi = PendingIntent.getBroadcast(
+            // 결과를 앱 화면(MainActivity)으로 받음: 설치 확인 창을 화면에서 직접 띄워야
+            // 최신 안드로이드의 '백그라운드에서 화면 띄우기 제한'에 걸리지 않아요
+            val pi = PendingIntent.getActivity(
                 context, id,
-                Intent(context, UpdateInstallReceiver::class.java).setAction(ACTION_INSTALL_RESULT),
+                Intent(context, com.allfiction.app.MainActivity::class.java)
+                    .setAction(ACTION_INSTALL_RESULT)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             session.commit(pi.intentSender)
         }
+    }
+
+    /** MainActivity 가 받은 설치 결과 처리. 사용자 확인이 필요하면 [activity] 에서 확인 창을 띄움 */
+    fun handleResultIntent(activity: android.app.Activity, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+            if (confirm == null) {
+                onResult(PackageInstaller.STATUS_FAILURE, "설치 확인 화면을 찾지 못했어요")
+                return
+            }
+            update { it.copy(message = "설치 확인 창에서 ‘업데이트’를 눌러 주세요.") }
+            runCatching { activity.startActivity(confirm) }
+                .onFailure { onResult(PackageInstaller.STATUS_FAILURE, "설치 확인 화면을 열 수 없어요: ${it.message}") }
+            return
+        }
+        onResult(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
 
     internal fun onResult(status: Int, msg: String?) {
@@ -229,7 +250,8 @@ class AppUpdater(private val context: Context) {
             PackageInstaller.STATUS_SUCCESS -> "업데이트 완료"
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
                 "서명이 달라 덮어 설치할 수 없어요. PC 로 설치했던 앱이면 한 번만 지우고 GitHub 의 APK 로 설치해 주세요."
-            PackageInstaller.STATUS_FAILURE_ABORTED -> "설치를 취소했어요."
+            PackageInstaller.STATUS_FAILURE_ABORTED -> "설치가 취소됐어요. 계속 안 되면 GitHub Releases 에서 APK 를 직접 받아 설치해 주세요."
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> "폰이 설치를 막았어요. 삼성 ‘자동 차단’이 켜져 있으면 잠깐 끄거나, GitHub Releases 의 APK 로 설치해 주세요."
             PackageInstaller.STATUS_FAILURE_STORAGE -> "저장 공간이 부족해요."
             else -> "설치 실패: ${msg ?: status}"
         }
