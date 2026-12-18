@@ -41,6 +41,7 @@ data class CloudSyncStatus(
  *                              "bg_alley": "…", "bg_console": "…", "bg_arena": "…" } } }
  * ```
  * voice_profile.json: `{ "name": "…", "medianF0": 180.0, "f0Range": 7.5, "syllablesPerSec": 4.2 }`
+ * manifest 의 "timbre": `{ "file": "timbre.json", "updated": "…" }` → 음색 (voice/Timbre.kt, 본인·동의한 녹음만)
  */
 class CloudSync(context: Context) {
     private val appContext = context.applicationContext
@@ -106,6 +107,19 @@ class CloudSync(context: Context) {
                 val name = json.optString("name", "웹 학습 목소리")
                 prefs.edit().putString(KEY_VOICE_VER, updated).putString(KEY_VOICE_NAME, name).apply()
                 applied += "목소리 '$name'"
+            }
+        }
+
+        manifest.optJSONObject("timbre")?.let { t ->
+            val updated = t.optString("updated")
+            val f = files[t.optString("file")]
+            if (f != null && updated != prefs.getString(KEY_TIMBRE_VER, null)) {
+                val json = JSONObject(drive.downloadText(f.id))
+                val profile = com.allfiction.app.voice.Timbre.parseProfile(json) ?: error("timbre.json 형식 오류 (동의 확인 없음)")
+                com.allfiction.app.voice.Timbre.profileFile(appContext).apply { parentFile?.mkdirs() }.writeText(json.toString())
+                prefs.edit().putString(KEY_TIMBRE_VER, updated).apply()
+                com.allfiction.app.voice.Timbre.refresh(appContext)
+                applied += "음색 '${profile.name}'"
             }
         }
 
@@ -196,6 +210,7 @@ class CloudSync(context: Context) {
         private const val KEY_VOICE_VER = "voice_ver"
         private const val KEY_VOICE_NAME = "voice_name"
         private const val KEY_CHAR_VER = "char_ver"
+        private const val KEY_TIMBRE_VER = "timbre_ver"
         private const val KEY_CHAR_NAME = "char_name"
         val AUDIO_EXT = setOf("m4a", "aac", "mp3", "wav", "ogg")
         private val ALLOWED_STEMS = setOf("char_front", "char_side", "char_34", "char_rear", "bg_alley", "bg_console", "bg_arena")
