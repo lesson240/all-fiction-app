@@ -35,6 +35,8 @@ open class FilteredFreeTtsEngine(context: Context) : VoiceProfileEngine {
     override val engineId: String = "filtered_free_tts"
 
     protected val appContext: Context = context.applicationContext
+    /** false 로 두면 음색 입히기를 건너뜀 (보이스 확인의 ‘기본 TTS’ 비교용) */
+    var useTimbre: Boolean = true
     private val paths = AppPaths(appContext)
     private val mutex = Mutex()
     private var tts: TextToSpeech? = null
@@ -99,6 +101,8 @@ open class FilteredFreeTtsEngine(context: Context) : VoiceProfileEngine {
     /** 무전기 필터 + 무음 정리 + 피크 정규화 → WAV 저장 */
     protected suspend fun postProcess(pcm: MonoPcm, radioMix: Float): File = withContext(Dispatchers.Default) {
         var s = AudioDsp.trimSilence(pcm.samples)
+        // 웹앱에서 만든 음색(본인·동의한 녹음)이 있고 켜져 있으면 TTS 결을 그 음색으로 바꿔요
+        if (useTimbre && Timbre.isActive(appContext)) s = Timbre.convertPcm(appContext, s)
         s = AudioDsp.radioFilter(s, MIX_RATE, radioMix)
         s = AudioDsp.fade(AudioDsp.normalizePeak(s, 0.8f), 240, 960)
         val out = File(paths.work, "voice_${UUID.randomUUID()}.wav")

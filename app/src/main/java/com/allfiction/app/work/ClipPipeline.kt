@@ -164,6 +164,8 @@ class ClipPipeline(context: Context) {
             throw e
         } finally {
             (voice as? FilteredFreeTtsEngine)?.shutdown()
+            // 음색 모델이 잡고 있던 메모리도 렌더가 끝나면 놓아 줌
+            com.allfiction.app.voice.Timbre.release()
         }
     }
 

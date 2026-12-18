@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity(), ControlActions {
         }
         enableEdgeToEdge()
         refresh()
+        com.allfiction.app.voice.Timbre.refresh(this)
         handleDeepLink(intent)
         setContent {
             AllFictionTheme {
@@ -166,6 +167,7 @@ class MainActivity : ComponentActivity(), ControlActions {
                     val voice by VoiceCollectBus.state.collectAsState()
                     val cloud by CloudSync.status.collectAsState()
                     val upd by com.allfiction.app.update.AppUpdater.state.collectAsState()
+                    val timbre by com.allfiction.app.voice.Timbre.state.collectAsState()
                     OnboardingAndControlScreen(
                         state = ControlScreenState(
                             settings = s,
@@ -203,6 +205,13 @@ class MainActivity : ComponentActivity(), ControlActions {
                                 voiceProfileName = cloud.voiceProfileName,
                                 characterName = cloud.characterName,
                                 syncMessage = cloud.lastMessage,
+                                timbreName = timbre.profileName,
+                                timbreModelReady = timbre.modelReady,
+                                timbreModelMb = com.allfiction.app.voice.Timbre.MODEL_MB,
+                                timbreDownloadPct = timbre.downloadPct,
+                                timbreEnabled = timbre.enabled,
+                                timbreMessage = timbre.message,
+                                samplePlaying = samplePlaying.intValue,
                             ),
                         ),
                         onSettingsChange = settings::update,
@@ -507,6 +516,53 @@ class MainActivity : ComponentActivity(), ControlActions {
                 }
             }.onFailure { toast("보이스 합성 실패: ${it.message}") }
         }
+    }
+
+    // ───────── 음색 · 보이스 확인 ─────────
+
+    private val samplePlaying = androidx.compose.runtime.mutableIntStateOf(-1)
+    private var sampleJob: kotlinx.coroutines.Job? = null
+
+    override fun downloadTimbreModel() {
+        lifecycleScope.launch {
+            runCatching { com.allfiction.app.voice.Timbre.downloadModel(this@MainActivity) }
+                .onSuccess { toast("음색 모델을 받았어요") }
+                .onFailure { toast("음색 모델 받기 실패: ${it.message}") }
+        }
+    }
+
+    override fun setTimbreEnabled(on: Boolean) = com.allfiction.app.voice.Timbre.setEnabled(this, on)
+
+    override fun playVoiceSample(index: Int, withTimbre: Boolean) {
+        val line = com.allfiction.app.voice.VoiceSamples.lines.getOrNull(index) ?: return
+        stopVoiceSample()
+        samplePlaying.intValue = index
+        sampleJob = lifecycleScope.launch {
+            val s = settings.current
+            val engine = pipeline.voiceEngine(s.mix.voiceProfileId)
+            (engine as? FilteredFreeTtsEngine)?.useTimbre = withTimbre
+            val r = runCatching { engine.synthesize(line.text, line.emotion, s.mix) }
+            (engine as? FilteredFreeTtsEngine)?.shutdown()
+            r.onSuccess { f ->
+                previewPlayer?.release()
+                previewPlayer = MediaPlayer().apply {
+                    setDataSource(f.absolutePath)
+                    setOnCompletionListener { it.release(); f.delete(); previewPlayer = null; samplePlaying.intValue = -1 }
+                    prepare()
+                    start()
+                }
+            }.onFailure {
+                samplePlaying.intValue = -1
+                toast("보이스 합성 실패: ${it.message}")
+            }
+        }
+    }
+
+    override fun stopVoiceSample() {
+        sampleJob?.cancel(); sampleJob = null
+        runCatching { previewPlayer?.stop() }
+        previewPlayer?.release(); previewPlayer = null
+        samplePlaying.intValue = -1
     }
 
     // ───────── 목소리 수집 · 웹앱 ─────────
