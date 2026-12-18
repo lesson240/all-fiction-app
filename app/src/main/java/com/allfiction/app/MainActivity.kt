@@ -114,8 +114,9 @@ class MainActivity : ComponentActivity(), ControlActions {
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val data = result.data
             if (result.resultCode == RESULT_OK && data != null) {
-                startForegroundService(VoiceCollectService.startIntent(this, result.resultCode, data))
-                toast("이제 다른 앱에서 음악·영상을 틀어 주세요.")
+                val src = pendingVoiceSource
+                startForegroundService(VoiceCollectService.startIntent(this, result.resultCode, data, src))
+                toast(if (src == VoiceCollectService.FLO_PACKAGE) "이제 FLO에서 음악을 틀어 주세요." else "이제 다른 앱에서 음악·영상을 틀어 주세요.")
             } else {
                 toast("화면 공유를 허용해야 다른 앱 소리를 녹음할 수 있어요.")
             }
@@ -510,7 +511,19 @@ class MainActivity : ComponentActivity(), ControlActions {
 
     // ───────── 목소리 수집 · 웹앱 ─────────
 
-    override fun startVoiceCollect() {
+    /** 다음 수집이 소리를 받을 앱 (null = 모든 앱) */
+    private var pendingVoiceSource: String? = null
+
+    override fun startVoiceCollect() = beginVoiceCollect(null)
+
+    override fun startFloCollect() {
+        val installed = runCatching { packageManager.getApplicationInfo(VoiceCollectService.FLO_PACKAGE, 0) }.isSuccess
+        if (!installed) { toast("FLO 앱이 이 폰에 없어요."); return }
+        beginVoiceCollect(VoiceCollectService.FLO_PACKAGE)
+    }
+
+    private fun beginVoiceCollect(source: String?) {
+        pendingVoiceSource = source
         if (CaptureBus.state.value.running) {
             toast("게임 캡처 중에는 목소리 수집을 할 수 없어요. 캡처를 먼저 끝내 주세요.")
             return

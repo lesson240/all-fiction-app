@@ -115,6 +115,8 @@ interface ControlActions {
     fun runPipelineNow()
     // 목소리 수집 · 웹앱 연동
     fun startVoiceCollect()
+    /** FLO 앱 소리만 녹음 */
+    fun startFloCollect()
     fun stopVoiceCollect()
     fun importVoiceFiles()
     fun syncWebApp()
@@ -541,6 +543,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.collectTab(
                     Button(onClick = actions::startVoiceCollect, modifier = Modifier.weight(1f)) { Text("수집 시작") }
                     OutlinedButton(onClick = actions::importVoiceFiles, modifier = Modifier.weight(1f)) { Text("파일 가져오기") }
                 }
+                OutlinedButton(onClick = actions::startFloCollect, modifier = Modifier.fillMaxWidth()) { Text("FLO 음악만 수집") }
+                Text(
+                    "FLO에서 나오는 소리만 녹음해요(게임·알림 소리 제외). PC 웹앱 ‘보이스’ 탭에서 반주를 걷어내 보컬만 남겨요. " +
+                        "FLO가 녹음을 막아 두었다면 20초 뒤 경고가 떠요.",
+                    color = Muted, fontSize = 11.sp,
+                )
             }
             c.voiceWarning?.let { Text(it, color = Warn, fontSize = 12.sp) }
             c.voiceMessage?.let { Text(it, color = Muted, fontSize = 12.sp) }
