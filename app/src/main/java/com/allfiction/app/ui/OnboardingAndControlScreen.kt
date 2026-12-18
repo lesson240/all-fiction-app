@@ -656,10 +656,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.integrationTab(
     val s = state.settings
     val i = state.integration
     item {
-        SectionCard("Google 연결 (YouTube 비공개 업로드 + 웹앱용 드라이브)") {
+        val saved = s.youtubeClientId.isNotBlank() && s.youtubeClientSecret.isNotBlank()
+        // 저장돼 있으면 처음엔 접어 둠
+        var open by rememberSaveable { androidx.compose.runtime.mutableStateOf(!saved) }
+        CollapsibleSectionCard(
+            "Google 계정 · 드라이브 (클라이언트 ID)",
+            summary = if (saved) "● 저장됨" else "아직 저장 안 됨",
+            summaryColor = if (saved) Good else Magenta,
+            expanded = open,
+            onToggle = { open = !open },
+        ) {
             Text(
-                "Google Cloud 콘솔에서 ‘TV 및 입력 제한 기기’ 유형 OAuth 클라이언트를 만들어 ID·보안 비밀을 넣어 주세요. " +
-                    "업로드는 항상 비공개 + ‘AI 생성·변형 콘텐츠’ 표시로 올라가요. " +
+                "Google Cloud 콘솔에서 ‘TV 및 입력 제한 기기’ 유형 OAuth 클라이언트를 만들어 ID·보안 비밀을 넣고 ‘저장’을 눌러 주세요. " +
+                    "YouTube 업로드와 웹앱 주고받기(드라이브)에 같이 쓰여요. " +
                     "드라이브는 이 앱이 만든 ‘ALL Fiction’ 폴더만 볼 수 있어요. 0.3.x 에서 연결했다면 드라이브 권한을 위해 한 번 해제 후 다시 연결해 주세요.",
                 color = Muted, fontSize = 12.sp,
             )
@@ -689,6 +698,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.integrationTab(
                     color = if (dirty) Magenta else Muted, fontSize = 12.sp,
                 )
             }
+        }
+    }
+    item {
+        SectionCard("YouTube (비공개 업로드)") {
+            val saved = s.youtubeClientId.isNotBlank() && s.youtubeClientSecret.isNotBlank()
+            Text("업로드는 항상 비공개 + ‘AI 생성·변형 콘텐츠’ 표시로 올라가요.", color = Muted, fontSize = 12.sp)
+            if (!saved) Text("먼저 위 ‘Google 계정 · 드라이브’에 클라이언트 ID·보안 비밀을 저장해 주세요.", color = Magenta, fontSize = 12.sp)
             if (i.userCode != null) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val url = i.verificationUrl ?: "https://www.google.com/device"
@@ -725,7 +741,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.integrationTab(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!i.youtubeConnected) {
-                    Button(onClick = actions::connectYouTube, enabled = !dirty && s.youtubeClientId.isNotBlank() && s.youtubeClientSecret.isNotBlank()) {
+                    Button(onClick = actions::connectYouTube, enabled = saved) {
                         Text("YouTube 연결")
                     }
                 } else {
@@ -991,6 +1007,36 @@ fun SectionCard(title: String, content: @Composable () -> Unit) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.Bold)
             content()
+        }
+    }
+}
+
+/** 제목을 누르면 접고 펼치는 카드 */
+@Composable
+fun CollapsibleSectionCard(
+    title: String,
+    summary: String?,
+    summaryColor: Color,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontWeight = FontWeight.Bold)
+                    if (summary != null) Text(summary, color = summaryColor, fontSize = 12.sp)
+                }
+                Text(if (expanded) "접기 ▲" else "펼치기 ▼", color = Cyan, fontSize = 13.sp)
+            }
+            if (expanded) content()
         }
     }
 }
