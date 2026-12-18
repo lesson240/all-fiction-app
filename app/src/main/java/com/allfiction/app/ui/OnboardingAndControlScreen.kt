@@ -124,7 +124,7 @@ interface ControlActions {
     fun downloadTimbreModel()
     fun setTimbreEnabled(on: Boolean)
     /** 예문 [index] 를 지금 보이스로 읽기. [withTimbre]=false 면 음색 없이 기본 TTS 로 비교 */
-    fun playVoiceSample(index: Int, withTimbre: Boolean)
+    fun playVoiceSample(index: Int, withTimbre: Boolean, radio: Boolean)
     fun stopVoiceSample()
     fun stopVoiceCollect()
     fun importVoiceFiles()
@@ -575,6 +575,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.collectTab(
     }
     item {
         var showCheck by rememberSaveable { mutableStateOf(false) }
+        // 보이스 확인은 기본으로 무전기 효과 없이 (음색 자체를 듣기 쉽게)
+        var radioOn by rememberSaveable { mutableStateOf(false) }
         SectionCard("음색 · 보이스 확인") {
             Text(
                 "PC 웹앱 ‘보이스’ 탭에서 본인이나 동의를 받은 사람의 녹음으로 음색을 만들면, 영상 대사가 그 음색(살짝 변형)으로 바뀌어요. " +
@@ -602,6 +604,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.collectTab(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val timbreOn = c.timbreEnabled && c.timbreModelReady && c.timbreName != null
+                        SwitchRow("무전기 효과 (영상과 같게)", radioOn) { radioOn = it }
                         Text(
                             if (timbreOn) "지금 보이스: ${c.voiceProfileName ?: "기본 억양"} + 음색 ‘${c.timbreName}’"
                             else "지금 보이스: ${c.voiceProfileName ?: "기본 억양"} (음색 없음)",
@@ -611,8 +614,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.collectTab(
                             Column {
                                 Text("${line.tag} · ${line.text}", color = if (c.samplePlaying == i) Magenta else Color.Unspecified, fontSize = 14.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { actions.playVoiceSample(i, true) }) { Text(if (c.samplePlaying == i) "읽는 중…" else "▶ 듣기") }
-                                    if (timbreOn) TextButton(onClick = { actions.playVoiceSample(i, false) }) { Text("음색 없이") }
+                                    TextButton(onClick = { actions.playVoiceSample(i, true, radioOn) }) { Text(if (c.samplePlaying == i) "읽는 중…" else "▶ 듣기") }
+                                    if (timbreOn) TextButton(onClick = { actions.playVoiceSample(i, false, radioOn) }) { Text("음색 없이") }
                                 }
                             }
                         }

@@ -543,7 +543,7 @@ class MainActivity : ComponentActivity(), ControlActions {
 
     override fun setTimbreEnabled(on: Boolean) = com.allfiction.app.voice.Timbre.setEnabled(this, on)
 
-    override fun playVoiceSample(index: Int, withTimbre: Boolean) {
+    override fun playVoiceSample(index: Int, withTimbre: Boolean, radio: Boolean) {
         val line = com.allfiction.app.voice.VoiceSamples.lines.getOrNull(index) ?: return
         stopVoiceSample()
         samplePlaying.intValue = index
@@ -551,7 +551,8 @@ class MainActivity : ComponentActivity(), ControlActions {
             val s = settings.current
             val engine = pipeline.voiceEngine(s.mix.voiceProfileId)
             (engine as? FilteredFreeTtsEngine)?.useTimbre = withTimbre
-            val r = runCatching { engine.synthesize(line.text, line.emotion, s.mix) }
+            val mix = if (radio) s.mix else s.mix.copy(radioFilterMix = 0f)
+            val r = runCatching { engine.synthesize(line.text, line.emotion, mix) }
             (engine as? FilteredFreeTtsEngine)?.shutdown()
             r.onSuccess { f ->
                 previewPlayer?.release()

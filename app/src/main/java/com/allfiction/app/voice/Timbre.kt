@@ -60,7 +60,8 @@ object Timbre {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
 
-    data class Profile(val name: String, val se: FloatArray, val strength: Float)
+    /** [medianF0]: 음색을 뽑은 원래 녹음의 목소리 높이(Hz). 음색 모델은 높이를 안 바꿔서, TTS 높이를 여기에 맞춰요 */
+    data class Profile(val name: String, val se: FloatArray, val strength: Float, val medianF0: Float? = null)
 
     private fun dir(ctx: Context) = File(ctx.applicationContext.filesDir, "models/openvoice_v2_int8")
     fun profileFile(ctx: Context) = File(ctx.applicationContext.filesDir, "assets/timbre.json")
@@ -99,7 +100,8 @@ object Timbre {
         if (arr.length() != SE_DIM) return null
         val se = FloatArray(SE_DIM) { arr.getDouble(it).toFloat() }
         if (se.any { it.isNaN() || it.isInfinite() }) return null
-        return Profile(j.optString("name", "새 보이스"), se, j.optDouble("strength", 0.85).toFloat().coerceIn(0.5f, 1f))
+        val f0 = j.optDouble("medianF0", Double.NaN).toFloat().takeIf { it in 60f..500f }
+        return Profile(j.optString("name", "새 보이스"), se, j.optDouble("strength", 0.85).toFloat().coerceIn(0.5f, 1f), f0)
     }
 
     // ───────── 모델 내려받기 ─────────
