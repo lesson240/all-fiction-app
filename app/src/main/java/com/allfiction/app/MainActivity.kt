@@ -140,6 +140,12 @@ class MainActivity : ComponentActivity(), ControlActions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 지난번에 앱이 죽었으면 먼저 오류 화면을 보여 줌 (복사해서 알려 주기)
+        if (savedInstanceState == null && com.allfiction.app.crash.CrashReporter.pending(this) != null) {
+            startActivity(Intent(this, com.allfiction.app.crash.CrashActivity::class.java))
+            finish()
+            return
+        }
         enableEdgeToEdge()
         refresh()
         handleDeepLink(intent)

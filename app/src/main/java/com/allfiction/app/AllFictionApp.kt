@@ -8,6 +8,8 @@ import com.allfiction.app.core.Notifications
 import com.allfiction.app.core.SettingsStore
 import com.allfiction.app.work.PipelineScheduler
 import com.allfiction.app.data.AppDatabase
+import com.allfiction.app.crash.CrashReporter
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,12 +18,17 @@ import kotlinx.coroutines.launch
 class AllFictionApp : Application() {
 
     /** 앱 전체 수명 동안 도는 백그라운드 작업용 */
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
+        // 백그라운드 시작 작업이 실패해도 앱을 죽이지 않고 기록만 남김
+        Log.e(TAG, "시작 작업 실패", e)
+        CrashReporter.record(this, e, "앱 시작 백그라운드 작업", fatal = false)
+    })
 
     override fun onCreate() {
         super.onCreate()
-        Notifications.createChannels(this)
-        AppPaths(this)
+        CrashReporter.install(this)
+        runCatching { Notifications.createChannels(this) }.onFailure { CrashReporter.record(this, it, "알림 채널", fatal = false) }
+        runCatching { AppPaths(this) }.onFailure { CrashReporter.record(this, it, "폴더 만들기", fatal = false) }
         appScope.launch {
             // 강제 종료·재부팅으로 IN_PROGRESS 에 멈춘 렌더 작업을 PENDING 으로 복구
             val recovered = AppDatabase.get(this@AllFictionApp).clipDao()

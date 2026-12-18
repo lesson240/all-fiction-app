@@ -43,6 +43,8 @@
     <application
         android:name=".AllFictionApp"
         android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
@@ -64,6 +66,12 @@
                 <data android:scheme="allfiction" android:host="tiktok" />
             </intent-filter>
         </activity>
+
+        <!-- 지난번 앱이 오류로 꺼졌을 때 오류 내용을 보여 주는 화면 (Compose 없이 동작) -->
+        <activity
+            android:name=".crash.CrashActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
 
         <!-- 완성본을 TikTok 등 다른 앱으로 공유 -->
         <meta-data android:name="allfiction.updateRepo" android:value="${updateRepo}" />

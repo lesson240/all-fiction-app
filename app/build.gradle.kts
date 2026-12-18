@@ -17,7 +17,7 @@ android {
         applicationId = "com.allfiction.app"
         minSdk = 34          // Android 14 이상
         targetSdk = 37       // Android 17
-        versionName = "0.6.0"
+        versionName = "0.6.1"
         // 버전 이름에서 자동 계산 (0.6.0 → 600). 덮어 설치하려면 항상 커져야 해요
         versionCode = versionName!!.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
         // GitHub Actions 가 빌드하면 저장소 이름(예: myid/all-fiction-app)이 들어가서 앱이 새 버전을 확인해요
@@ -39,9 +39,11 @@ android {
 
     buildTypes {
         release {
-            // 릴리스 APK 크기 줄이기 (안 쓰는 코드·리소스 제거)
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // 0.6.1: 코드 줄이기(R8)를 끔. 0.6.0 릴리스 APK 가 실행 직후 꺼졌는데,
+            // 같은 코드의 디버그 빌드는 정상이라 R8 이 필요한 코드를 지운 것으로 봄.
+            // APK 는 조금 커지지만 안정성이 우선. 다시 켜려면 오류 화면의 내용으로 keep 규칙을 먼저 추가
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
