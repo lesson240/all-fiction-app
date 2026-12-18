@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -118,6 +120,12 @@ interface ControlActions {
     fun startVoiceCollect()
     /** FLO 앱 소리만 녹음 */
     fun startFloCollect()
+    // 음색 · 보이스 확인
+    fun downloadTimbreModel()
+    fun setTimbreEnabled(on: Boolean)
+    /** 예문 [index] 를 지금 보이스로 읽기. [withTimbre]=false 면 음색 없이 기본 TTS 로 비교 */
+    fun playVoiceSample(index: Int, withTimbre: Boolean)
+    fun stopVoiceSample()
     fun stopVoiceCollect()
     fun importVoiceFiles()
     fun syncWebApp()
@@ -148,6 +156,15 @@ data class CollectStatusView(
     val voiceProfileName: String? = null,
     val characterName: String? = null,
     val syncMessage: String? = null,
+    // 음색 (웹앱에서 본인·동의한 녹음으로 만든 것)
+    val timbreName: String? = null,
+    val timbreModelReady: Boolean = false,
+    val timbreModelMb: Int = 33,
+    val timbreDownloadPct: Int = -1,
+    val timbreEnabled: Boolean = true,
+    val timbreMessage: String? = null,
+    /** 보이스 확인 창에서 지금 읽는 예문 번호 (-1 = 없음) */
+    val samplePlaying: Int = -1,
 )
 
 data class ControlScreenState(
@@ -554,6 +571,55 @@ private fun androidx.compose.foundation.lazy.LazyListScope.collectTab(
             c.voiceWarning?.let { Text(it, color = Warn, fontSize = 12.sp) }
             c.voiceMessage?.let { Text(it, color = Muted, fontSize = 12.sp) }
             Text("실존 인물의 음색은 복제하지 않고, 억양·말 빠르기만 배워 새 목소리를 만들어요.", color = Muted, fontSize = 11.sp)
+        }
+    }
+    item {
+        var showCheck by rememberSaveable { mutableStateOf(false) }
+        SectionCard("음색 · 보이스 확인") {
+            Text(
+                "PC 웹앱 ‘보이스’ 탭에서 본인이나 동의를 받은 사람의 녹음으로 음색을 만들면, 영상 대사가 그 음색(살짝 변형)으로 바뀌어요. " +
+                    "가수·성우 등 다른 사람의 음색은 쓰지 않아요.",
+                color = Muted, fontSize = 12.sp,
+            )
+            Text("음색: ${c.timbreName ?: "아직 없음 (웹앱에서 만들어 보내 주세요)"}", color = if (c.timbreName != null) Cyan else Muted, fontSize = 13.sp)
+            if (c.timbreDownloadPct >= 0) {
+                LinearProgressIndicator(progress = { c.timbreDownloadPct / 100f }, modifier = Modifier.fillMaxWidth())
+            } else if (!c.timbreModelReady) {
+                OutlinedButton(onClick = actions::downloadTimbreModel, modifier = Modifier.fillMaxWidth()) {
+                    Text("음색 모델 받기 (약 ${c.timbreModelMb}MB, 처음 한 번)")
+                }
+            } else {
+                CheckRow("음색 모델 준비됨", true)
+            }
+            SwitchRow("영상 대사에 음색 입히기", c.timbreEnabled) { actions.setTimbreEnabled(it) }
+            Button(onClick = { showCheck = true }, modifier = Modifier.fillMaxWidth()) { Text("보이스 확인 (예문 5개)") }
+            c.timbreMessage?.let { Text(it, color = Muted, fontSize = 12.sp) }
+        }
+        if (showCheck) {
+            AlertDialog(
+                onDismissRequest = { actions.stopVoiceSample(); showCheck = false },
+                title = { Text("보이스 확인") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val timbreOn = c.timbreEnabled && c.timbreModelReady && c.timbreName != null
+                        Text(
+                            if (timbreOn) "지금 보이스: ${c.voiceProfileName ?: "기본 억양"} + 음색 ‘${c.timbreName}’"
+                            else "지금 보이스: ${c.voiceProfileName ?: "기본 억양"} (음색 없음)",
+                            color = Muted, fontSize = 12.sp,
+                        )
+                        com.allfiction.app.voice.VoiceSamples.lines.forEachIndexed { i, line ->
+                            Column {
+                                Text("${line.tag} · ${line.text}", color = if (c.samplePlaying == i) Magenta else Color.Unspecified, fontSize = 14.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { actions.playVoiceSample(i, true) }) { Text(if (c.samplePlaying == i) "읽는 중…" else "▶ 듣기") }
+                                    if (timbreOn) TextButton(onClick = { actions.playVoiceSample(i, false) }) { Text("음색 없이") }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { actions.stopVoiceSample(); showCheck = false }) { Text("닫기") } },
+            )
         }
     }
     item {

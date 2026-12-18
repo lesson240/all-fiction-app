@@ -17,11 +17,13 @@ android {
         applicationId = "com.allfiction.app"
         minSdk = 34          // Android 14 이상
         targetSdk = 37       // Android 17
-        versionName = "0.7.1"
+        versionName = "0.8.1"
         // 버전 이름에서 자동 계산 (0.6.0 → 600). 덮어 설치하려면 항상 커져야 해요
         versionCode = versionName!!.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
         // GitHub Actions 가 빌드하면 저장소 이름(예: myid/all-fiction-app)이 들어가서 앱이 새 버전을 확인해요
         manifestPlaceholders["updateRepo"] = System.getenv("GITHUB_REPOSITORY") ?: ""
+        // 음색 변환(onnxruntime)의 네이티브 라이브러리는 64비트 ARM 폰용만 넣어 APK 크기를 줄여요 (S23+·A24 모두 arm64)
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     // 릴리스 서명: GitHub 비밀값(Secrets)에서 받은 고정 키. 없으면 디버그 키로 서명(로컬 테스트용)
@@ -86,4 +88,6 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.11.1")
     implementation("androidx.media3:media3-effect:1.11.1")
     implementation("androidx.media3:media3-common:1.11.1")
+    // 음색 변환 (OpenVoice V2 ONNX, 모델은 앱 안에서 처음 한 번 내려받음)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
 }
