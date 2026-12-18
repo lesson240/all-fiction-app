@@ -1,0 +1,96 @@
+# ALL Fiction: GitHub 에서 APK 를 빌드해 Releases 에 올립니다 (PC 없이 설치·업데이트용)
+# - main 에 앱 파일이 바뀌어 올라오면 자동 실행, Actions 탭에서 손으로도 실행 가능
+# - app/build.gradle.kts 의 versionName 으로 릴리스(v0.6.0 등)를 만들고, 이미 있으면 건너뜀
+# - 서명 키는 저장소 Settings → Secrets 에 넣은 값만 사용 (로그에 찍히지 않음)
+name: Build & Release APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 버전 읽기
+        id: ver
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "v$VERSION 릴리스가 이미 있어서 건너뜁니다. 새로 올리려면 versionName 을 올려 주세요."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: 서명 키 확인
+        if: steps.ver.outputs.exists == 'false'
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.KEY_ALIAS }}
+          KP: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$KSP" ] || [ -z "$KA" ] || [ -z "$KP" ]; then
+            echo "::error::Secrets 4개(KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD)를 먼저 넣어 주세요. 키 없이 만들면 업데이트가 덮어 설치되지 않아요."
+            exit 1
+          fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - uses: actions/setup-java@v5
+        if: steps.ver.outputs.exists == 'false'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Android SDK 라이선스 동의
+        if: steps.ver.outputs.exists == 'false'
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: APK 빌드
+        if: steps.ver.outputs.exists == 'false'
+        env:
+          ALLFICTION_KEYSTORE: ${{ runner.temp }}/release.jks
+          ALLFICTION_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ALLFICTION_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ALLFICTION_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash ./gradlew --no-daemon --stacktrace :app:assembleRelease
+
+      - name: 릴리스 만들기
+        if: steps.ver.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          APK="ALLFiction-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          # 서명 확인 (디버그 키로 서명됐으면 멈춤)
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs "$APK" | tee certs.txt | head -5
+          if grep -q "CN=Android Debug" certs.txt; then echo "::error::디버그 키로 서명됐어요"; exit 1; fi
+          gh release create "v$VERSION" "$APK" \
+            --title "ALL Fiction $VERSION" \
+            --notes "폰에서 이 APK 를 받아 설치하거나, 앱 홈 → 앱 업데이트 → '새 버전 확인'을 눌러 주세요. 변경 내용은 README_KO.md 를 참고하세요."
+      - name: 정리
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
